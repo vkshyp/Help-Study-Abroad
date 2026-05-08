@@ -30,6 +30,14 @@ class MemoryCacheService {
   delete(key) {
     this.store.delete(key);
   }
+
+  clearByPrefix(prefix) {
+    for (const key of this.store.keys()) {
+      if (key.startsWith(prefix)) {
+        this.store.delete(key);
+      }
+    }
+  }
 }
 
 module.exports = new MemoryCacheService();

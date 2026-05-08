@@ -1,11 +1,11 @@
-﻿const Program = require("../models/Program");
+const Program = require("../models/Program");
 const asyncHandler = require("../utils/asyncHandler");
-
-function parseBoolean(value) {
-  if (value === "true") return true;
-  if (value === "false") return false;
-  return undefined;
-}
+const { sendSuccess } = require("../utils/apiResponse");
+const {
+  buildPagination,
+  parseBoolean,
+  parseNumber,
+} = require("../utils/query");
 
 const listPrograms = asyncHandler(async (req, res) => {
   const {
@@ -13,9 +13,11 @@ const listPrograms = asyncHandler(async (req, res) => {
     degreeLevel,
     intake,
     field,
+    minIelts,
     q,
     maxTuition,
     scholarshipAvailable,
+    stem,
     sortBy = "relevance",
     page = 1,
     limit = 10,
@@ -39,13 +41,24 @@ const listPrograms = asyncHandler(async (req, res) => {
     filters.intakes = intake;
   }
 
-  if (maxTuition) {
-    filters.tuitionFeeUsd = { $lte: Number(maxTuition) };
+  const maxBudget = parseNumber(maxTuition);
+  if (maxBudget !== undefined) {
+    filters.tuitionFeeUsd = { $lte: maxBudget };
+  }
+
+  const minimumIeltsScore = parseNumber(minIelts);
+  if (minimumIeltsScore !== undefined) {
+    filters.minimumIelts = { $lte: minimumIeltsScore };
   }
 
   const scholarshipFlag = parseBoolean(scholarshipAvailable);
   if (typeof scholarshipFlag === "boolean") {
     filters.scholarshipAvailable = scholarshipFlag;
+  }
+
+  const stemFlag = parseBoolean(stem);
+  if (typeof stemFlag === "boolean") {
+    filters.stem = stemFlag;
   }
 
   if (q) {
@@ -56,28 +69,39 @@ const listPrograms = asyncHandler(async (req, res) => {
     ];
   }
 
-  const pageNumber = Math.max(Number(page), 1);
-  const pageSize = Math.min(Math.max(Number(limit), 1), 50);
+  const { pageNumber, pageSize, skip } = buildPagination(page, limit);
 
   const sortMap = {
     tuitionAsc: { tuitionFeeUsd: 1 },
     tuitionDesc: { tuitionFeeUsd: -1 },
+    latest: { createdAt: -1 },
     relevance: { scholarshipAvailable: -1, tuitionFeeUsd: 1 },
   };
 
   const [items, total] = await Promise.all([
     Program.find(filters)
       .sort(sortMap[sortBy] || sortMap.relevance)
-      .skip((pageNumber - 1) * pageSize)
+      .skip(skip)
       .limit(pageSize)
       .lean(),
     Program.countDocuments(filters),
   ]);
 
-  res.json({
-    success: true,
-    data: items,
-    meta: {
+  return sendSuccess(res, 200, items, {
+    filters: {
+      country: country || null,
+      degreeLevel: degreeLevel || null,
+      intake: intake || null,
+      field: field || null,
+      maxTuition: maxBudget ?? null,
+      minIelts: minimumIeltsScore ?? null,
+      scholarshipAvailable:
+        typeof scholarshipFlag === "boolean" ? scholarshipFlag : null,
+      stem: typeof stemFlag === "boolean" ? stemFlag : null,
+      q: q || null,
+      sortBy,
+    },
+    pagination: {
       page: pageNumber,
       limit: pageSize,
       total,

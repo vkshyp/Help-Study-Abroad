@@ -1,19 +1,16 @@
-﻿const Application = require("../models/Application");
+const Application = require("../models/Application");
 const Program = require("../models/Program");
 const Student = require("../models/Student");
 const cacheService = require("../services/cacheService");
 const asyncHandler = require("../utils/asyncHandler");
+const { sendSuccess } = require("../utils/apiResponse");
 
 const getOverview = asyncHandler(async (req, res) => {
   const cacheKey = "dashboard-overview";
   const cachedPayload = cacheService.get(cacheKey);
 
   if (cachedPayload) {
-    return res.json({
-      success: true,
-      data: cachedPayload,
-      meta: { cache: "hit" },
-    });
+    return sendSuccess(res, 200, cachedPayload, { cache: "hit" });
   }
 
   const [totalStudents, totalPrograms, totalApplications, statusBreakdown, topCountries] =
@@ -42,11 +39,7 @@ const getOverview = asyncHandler(async (req, res) => {
 
   cacheService.set(cacheKey, payload);
 
-  res.json({
-    success: true,
-    data: payload,
-    meta: { cache: "miss" },
-  });
+  return sendSuccess(res, 200, payload, { cache: "miss" });
 });
 
 module.exports = {

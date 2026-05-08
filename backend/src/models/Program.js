@@ -71,5 +71,12 @@ programSchema.index({
   field: 1,
   tuitionFeeUsd: 1,
 });
+programSchema.index({
+  country: 1,
+  field: 1,
+  intakes: 1,
+  minimumIelts: 1,
+});
+programSchema.index({ title: "text", universityName: "text", field: "text" });
 
 module.exports = mongoose.model("Program", programSchema);

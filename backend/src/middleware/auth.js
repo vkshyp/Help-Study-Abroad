@@ -16,7 +16,7 @@ const requireAuth = asyncHandler(async (req, res, next) => {
 
   try {
     const decoded = jwt.verify(token, env.jwtSecret);
-    const student = await Student.findById(decoded.sub).select("-password");
+    const student = await Student.findById(decoded.sub);
 
     if (!student) {
       throw new HttpError(401, "Authenticated user no longer exists.");

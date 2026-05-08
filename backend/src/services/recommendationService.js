@@ -1,45 +1,6 @@
-﻿const Program = require("../models/Program");
+const Program = require("../models/Program");
 const Student = require("../models/Student");
 const HttpError = require("../utils/httpError");
-
-function calculateScore(student, program) {
-  let score = 0;
-  const reasons = [];
-
-  if (student.targetCountries.includes(program.country)) {
-    score += 35;
-    reasons.push(`Preferred country match: ${program.country}`);
-  }
-
-  if (
-    student.interestedFields.some((field) =>
-      program.field.toLowerCase().includes(field.toLowerCase())
-    )
-  ) {
-    score += 30;
-    reasons.push(`Field alignment: ${program.field}`);
-  }
-
-  if (student.maxBudgetUsd >= program.tuitionFeeUsd) {
-    score += 20;
-    reasons.push("Within budget range");
-  }
-
-  if (student.preferredIntake && program.intakes.includes(student.preferredIntake)) {
-    score += 10;
-    reasons.push(`Preferred intake available: ${student.preferredIntake}`);
-  }
-
-  if ((student.englishTest?.score || 0) >= program.minimumIelts) {
-    score += 5;
-    reasons.push("English test score meets requirement");
-  }
-
-  return {
-    score,
-    reasons,
-  };
-}
 
 async function buildProgramRecommendations(studentId) {
   const student = await Student.findById(studentId).lean();
@@ -48,37 +9,147 @@ async function buildProgramRecommendations(studentId) {
     throw new HttpError(404, "Student not found.");
   }
 
-  const candidatePrograms = await Program.find({
-    country: { $in: student.targetCountries },
-  })
-    .limit(25)
-    .lean();
+  const targetCountries = student.targetCountries || [];
+  const interestedFields = student.interestedFields || [];
+  const preferredIntake = student.preferredIntake || null;
+  const budget = student.maxBudgetUsd || 0;
+  const englishScore = student.englishTest?.score || 0;
 
-  const recommendations = candidatePrograms
-    .map((program) => {
-      const { score, reasons } = calculateScore(student, program);
-      return {
-        ...program,
-        matchScore: score,
-        reasons,
-      };
-    })
-    .sort((left, right) => right.matchScore - left.matchScore)
-    .slice(0, 5);
+  const recommendations = await Program.aggregate([
+    {
+      $match: {
+        ...(targetCountries.length ? { country: { $in: targetCountries } } : {}),
+      },
+    },
+    {
+      $addFields: {
+        countryMatch: { $cond: [{ $in: ["$country", targetCountries] }, 35, 0] },
+        fieldMatch: {
+          $cond: [
+            {
+              $gt: [
+                {
+                  $size: {
+                    $filter: {
+                      input: interestedFields,
+                      as: "interest",
+                      cond: {
+                        $regexMatch: {
+                          input: { $toLower: "$field" },
+                          regex: { $toLower: "$$interest" },
+                        },
+                      },
+                    },
+                  },
+                },
+                0,
+              ],
+            },
+            30,
+            0,
+          ],
+        },
+        budgetMatch: {
+          $cond: [{ $lte: ["$tuitionFeeUsd", budget] }, 20, 0],
+        },
+        intakeMatch: {
+          $cond: [
+            {
+              $and: [
+                { $ne: [preferredIntake, null] },
+                { $in: [preferredIntake, "$intakes"] },
+              ],
+            },
+            10,
+            0,
+          ],
+        },
+        ieltsMatch: {
+          $cond: [{ $lte: ["$minimumIelts", englishScore] }, 5, 0],
+        },
+      },
+    },
+    {
+      $addFields: {
+        matchScore: {
+          $add: [
+            "$countryMatch",
+            "$fieldMatch",
+            "$budgetMatch",
+            "$intakeMatch",
+            "$ieltsMatch",
+          ],
+        },
+        reasons: {
+          $concatArrays: [
+            {
+              $cond: [
+                { $gt: ["$countryMatch", 0] },
+                [{ label: "country", message: "Preferred country match" }],
+                [],
+              ],
+            },
+            {
+              $cond: [
+                { $gt: ["$fieldMatch", 0] },
+                [{ label: "field", message: "Field of study alignment" }],
+                [],
+              ],
+            },
+            {
+              $cond: [
+                { $gt: ["$budgetMatch", 0] },
+                [{ label: "budget", message: "Fits stated tuition budget" }],
+                [],
+              ],
+            },
+            {
+              $cond: [
+                { $gt: ["$intakeMatch", 0] },
+                [{ label: "intake", message: "Preferred intake available" }],
+                [],
+              ],
+            },
+            {
+              $cond: [
+                { $gt: ["$ieltsMatch", 0] },
+                [{ label: "ielts", message: "IELTS score meets requirement" }],
+                [],
+              ],
+            },
+          ],
+        },
+      },
+    },
+    { $sort: { matchScore: -1, scholarshipAvailable: -1, tuitionFeeUsd: 1 } },
+    { $limit: 5 },
+    {
+      $project: {
+        countryMatch: 0,
+        fieldMatch: 0,
+        budgetMatch: 0,
+        intakeMatch: 0,
+        ieltsMatch: 0,
+      },
+    },
+  ]);
 
   return {
     data: {
       student: {
         id: student._id,
         fullName: student.fullName,
-        targetCountries: student.targetCountries,
-        interestedFields: student.interestedFields,
+        targetCountries,
+        interestedFields,
+        preferredIntake,
+        maxBudgetUsd: budget,
+        englishTest: student.englishTest,
       },
       recommendations,
     },
     meta: {
-      implementationStatus:
-        "starter-scoring-in-javascript-replace-with-mongodb-aggregation",
+      generatedWith: "mongodb-aggregation",
+      criteria: ["country", "field", "budget", "intake", "ielts"],
     },
   };
 }

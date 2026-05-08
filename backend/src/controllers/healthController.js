@@ -1,13 +1,11 @@
-﻿const asyncHandler = require("../utils/asyncHandler");
+const asyncHandler = require("../utils/asyncHandler");
+const { sendSuccess } = require("../utils/apiResponse");
 
 const getHealth = asyncHandler(async (req, res) => {
-  res.json({
-    success: true,
-    data: {
-      service: "waygood-evaluation-api",
-      timestamp: new Date().toISOString(),
-      status: "ok",
-    },
+  return sendSuccess(res, 200, {
+    service: "waygood-evaluation-api",
+    timestamp: new Date().toISOString(),
+    status: "ok",
   });
 });
 

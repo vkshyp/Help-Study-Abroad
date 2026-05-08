@@ -1,12 +1,8 @@
-﻿const University = require("../models/University");
+const University = require("../models/University");
 const cacheService = require("../services/cacheService");
 const asyncHandler = require("../utils/asyncHandler");
-
-function parseBoolean(value) {
-  if (value === "true") return true;
-  if (value === "false") return false;
-  return undefined;
-}
+const { sendSuccess } = require("../utils/apiResponse");
+const { buildPagination, parseBoolean } = require("../utils/query");
 
 const listUniversities = asyncHandler(async (req, res) => {
   const {
@@ -43,8 +39,7 @@ const listUniversities = asyncHandler(async (req, res) => {
     ];
   }
 
-  const pageNumber = Math.max(Number(page), 1);
-  const pageSize = Math.min(Math.max(Number(limit), 1), 50);
+  const { pageNumber, pageSize, skip } = buildPagination(page, limit);
 
   const sortMap = {
     name: { name: 1 },
@@ -55,16 +50,22 @@ const listUniversities = asyncHandler(async (req, res) => {
   const [items, total] = await Promise.all([
     University.find(filters)
       .sort(sortMap[sortBy] || sortMap.popular)
-      .skip((pageNumber - 1) * pageSize)
+      .skip(skip)
       .limit(pageSize)
       .lean(),
     University.countDocuments(filters),
   ]);
 
-  res.json({
-    success: true,
-    data: items,
-    meta: {
+  return sendSuccess(res, 200, items, {
+    filters: {
+      country: country || null,
+      partnerType: partnerType || null,
+      scholarshipAvailable:
+        typeof scholarshipFlag === "boolean" ? scholarshipFlag : null,
+      q: q || null,
+      sortBy,
+    },
+    pagination: {
       page: pageNumber,
       limit: pageSize,
       total,
@@ -78,13 +79,7 @@ const listPopularUniversities = asyncHandler(async (req, res) => {
   const cachedPayload = cacheService.get(cacheKey);
 
   if (cachedPayload) {
-    return res.json({
-      success: true,
-      data: cachedPayload,
-      meta: {
-        cache: "hit",
-      },
-    });
+    return sendSuccess(res, 200, cachedPayload, { cache: "hit" });
   }
 
   const universities = await University.find()
@@ -94,13 +89,7 @@ const listPopularUniversities = asyncHandler(async (req, res) => {
 
   cacheService.set(cacheKey, universities);
 
-  res.json({
-    success: true,
-    data: universities,
-    meta: {
-      cache: "miss",
-    },
-  });
+  return sendSuccess(res, 200, universities, { cache: "miss" });
 });
 
 module.exports = {

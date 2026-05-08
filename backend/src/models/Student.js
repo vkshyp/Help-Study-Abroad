@@ -58,6 +58,12 @@ studentSchema.pre("save", async function hashPassword(next) {
   next();
 });
 
+studentSchema.index({
+  role: 1,
+  preferredIntake: 1,
+  maxBudgetUsd: 1,
+});
+
 studentSchema.methods.comparePassword = function comparePassword(password) {
   return bcrypt.compare(password, this.password);
 };

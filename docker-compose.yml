@@ -1,0 +1,26 @@
+services:
+  mongo:
+    image: mongo:7
+    container_name: waygood-mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+
+  backend:
+    build:
+      context: ./backend
+    container_name: waygood-backend
+    depends_on:
+      - mongo
+    environment:
+      PORT: 4000
+      MONGODB_URI: mongodb://mongo:27017/waygood-evaluation
+      JWT_SECRET: docker-dev-secret
+      JWT_EXPIRES_IN: 1d
+      CACHE_TTL_SECONDS: 300
+    ports:
+      - "4000:4000"
+
+volumes:
+  mongo-data:
